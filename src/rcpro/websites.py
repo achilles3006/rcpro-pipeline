@@ -252,7 +252,9 @@ def _companies(con, where, limit=None):
     """Companies (never sole traders, never no_outreach) as dicts for search_one and check_answer."""
     rows = con.execute(f"""
         SELECT l.enterprise_number, l.municipality, l.email, l.website,
-               list(DISTINCT d.Denomination) FILTER (d.Denomination IS NOT NULL) AS names
+               -- no KBO denomination for some entities: fall back to the lead's own name
+               coalesce(list(DISTINCT d.Denomination) FILTER (d.Denomination IS NOT NULL),
+                        list(DISTINCT l.name) FILTER (l.name IS NOT NULL), []) AS names
         FROM leads l
         LEFT JOIN entity e ON e.ent = l.enterprise_number
         LEFT JOIN denomination d ON d.EntityNumber = e.entity

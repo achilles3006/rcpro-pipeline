@@ -228,9 +228,16 @@ def sync(con, database=None, full=False, since=None):
         if not since:  # a partial read must not become the record: the next run would miss the rest
             con.executemany("INSERT INTO notion_pages VALUES (?, ?, ?)",
                             [[k, pid, json.dumps(have)] for k, (pid, have) in known.items()])
-        for page_id in extra:  # copies made by earlier runs that saw only 10,000 rows; restorable from Notion's trash
-            _call("PATCH", f"/pages/{page_id}", {"archived": True})
+        for page_id in dict.fromkeys(extra):  # copies made by earlier runs that saw only 10,000 rows; restorable from Notion's trash
+            try:
+                _call("PATCH", f"/pages/{page_id}", {"archived": True})
+            except RuntimeError as e:  # a page seen twice while reading, or archived meanwhile
+                if "archived" not in str(e):
+                    raise
+                continue
             archived += 1
+            if archived % 1000 == 0:
+                print("archived", archived, flush=True)
 
     counts = {"created": 0, "updated": 0, "unchanged": 0, "archived": archived, "skipped columns": [c for c in columns if c not in kinds]}
     lists = {c[0] for c in con.execute("DESCRIBE leads").fetchall() if c[1].endswith("[]")}
